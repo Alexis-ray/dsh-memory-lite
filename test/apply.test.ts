@@ -42,6 +42,8 @@ function makeConfig(vaultPath: string, over: Partial<MemoryLiteConfig>): MemoryL
     allowGlobalScope: true,
     redactSecrets: true,
     maxFileBytes: 65_536,
+    autoIndex: true,
+    descriptionMaxChars: 160,
     autoSavePolicy: 'off',
     ...over,
   };

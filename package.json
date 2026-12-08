@@ -1,6 +1,6 @@
 {
   "name": "dsh-memory-lite",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Workspace-scoped durable memory for DeepSeek Harness: plain Markdown, no network, no automatic model calls.",
   "repository": { "type": "git", "url": "git+https://github.com/Alexis-ray/dsh-memory-lite.git" },

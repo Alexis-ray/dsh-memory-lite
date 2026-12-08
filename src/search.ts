@@ -41,7 +41,7 @@ function countTokens(haystack: string[], wanted: Set<string>): number {
   return hits;
 }
 
-/** Rank by title x3, tags x2, body x1 and prefer recently touched records on ties. */
+/** Rank by title x3, tags x2, description x2, body x1 and prefer recently touched records on ties. */
 export function rank(query: string, records: MemoryRecord[], limit: number): Hit[] {
   const wanted = new Set(tokenize(query));
   if (wanted.size === 0) return [];
@@ -49,8 +49,13 @@ export function rank(query: string, records: MemoryRecord[], limit: number): Hit
   for (const record of records) {
     const titleHits = countTokens(tokenize(record.title), wanted);
     const tagHits = countTokens(tokenize(record.tags.join(' ')), wanted);
+    // A description derived from the body is the same text as body line 1; counting
+    // it separately would silently weight that line x3. Only explicit descriptions
+    // get the extra x2.
+    const description = record.descriptionDerived === true ? '' : (record.description ?? '');
+    const descriptionHits = countTokens(tokenize(description), wanted);
     const bodyHits = countTokens(tokenize(record.body), wanted);
-    const score = titleHits * 3 + tagHits * 2 + bodyHits;
+    const score = titleHits * 3 + tagHits * 2 + descriptionHits * 2 + bodyHits;
     if (score === 0) continue;
     scored.push({
       id: record.id,

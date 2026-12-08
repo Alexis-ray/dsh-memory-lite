@@ -21,6 +21,8 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     allowGlobalScope: z<boolean, boolean, "defined">;
     redactSecrets: z<boolean, boolean, "defined">;
     maxFileBytes: z<number, number, "defined">;
+    autoIndex: z<boolean, boolean, "defined">;
+    descriptionMaxChars: z<number, number, "defined">;
     autoSavePolicy: z<"off" | "hint", "off" | "hint", "defined">;
 }>>, Schemastery.ObjectT<NoInfer<{
     vaultPath: z<string, string, "defined">;
@@ -30,6 +32,8 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     allowGlobalScope: z<boolean, boolean, "defined">;
     redactSecrets: z<boolean, boolean, "defined">;
     maxFileBytes: z<number, number, "defined">;
+    autoIndex: z<boolean, boolean, "defined">;
+    descriptionMaxChars: z<number, number, "defined">;
     autoSavePolicy: z<"off" | "hint", "off" | "hint", "defined">;
 }>>, "plain">;
 export interface MemoryLiteConfig {
@@ -40,6 +44,8 @@ export interface MemoryLiteConfig {
     allowGlobalScope: boolean;
     redactSecrets: boolean;
     maxFileBytes: number;
+    autoIndex: boolean;
+    descriptionMaxChars: number;
     autoSavePolicy: 'off' | 'hint';
 }
 export declare function apply(ctx: Context, config: MemoryLiteConfig): void;

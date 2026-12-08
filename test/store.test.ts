@@ -1,7 +1,7 @@
 import type { Dirent } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryStore, normalizePath, parse, projectKey, serialize, slugify } from '../src/store.js';
 import { rank, tokenize } from '../src/search.js';
@@ -120,6 +120,9 @@ describe('store', () => {
   it('refuses credential-like content', async () => {
     const store = new MemoryStore({ vaultPath: vault });
     await expect(store.save({ title: 'key', body: 'api_key=sk-1234567890', scope: 'global' })).rejects.toThrow(/credential/);
+    await expect(
+      store.save({ title: 'key', body: '干净正文', description: 'api_key=sk-1234567890', scope: 'global' }),
+    ).rejects.toThrow(/credential/);
   });
 
   it('refuses serialized files over the byte limit and leaves no tmp leftovers', async () => {
@@ -149,6 +152,7 @@ describe('store', () => {
     const record = {
       id: '20200101-0000-beef',
       title: 'mislabelled',
+      kind: 'project' as const,
       body: 'x',
       scope: 'global' as const,
       tags: [],
@@ -175,6 +179,7 @@ describe('serialize/parse', () => {
     const raw = serialize({
       id: '1',
       title: 't',
+      kind: 'project',
       body: '- a\n- b',
       scope: 'global',
       tags: ['x'],
@@ -183,6 +188,143 @@ describe('serialize/parse', () => {
       updatedAt: '2026-10-20T00:00:00.000Z',
     });
     expect(parse(raw).body).toBe('- a\n- b');
+  });
+});
+
+describe('kind and description', () => {
+  it('round-trips kind and description in the documented frontmatter order', async () => {
+    const store = new MemoryStore({ vaultPath: vault });
+    const saved = await store.save({
+      title: '用户偏好',
+      body: '正文',
+      kind: 'user',
+      description: '一句话说明',
+      scope: 'global',
+    });
+    const raw = await readFile(saved.path, 'utf8');
+    const keys = ['id:', 'title:', 'kind:', 'description:', 'scope:', 'tags:', 'confidence:', 'createdAt:', 'updatedAt:'];
+    const positions = keys.map((key) => raw.indexOf(`\n${key}`));
+    expect(positions.every((position) => position > 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    const loaded = await store.get(saved.id, 'C:\\proj-a');
+    expect(loaded.kind).toBe('user');
+    expect(loaded.description).toBe('一句话说明');
+    expect(loaded.descriptionDerived).toBeUndefined();
+  });
+
+  it('reads legacy files without kind/description and derives the description on read only', async () => {
+    await mkdir(join(vault, 'global'), { recursive: true });
+    const file = join(vault, 'global', '老记忆-20200101-0000-abcd.md');
+    const legacy = [
+      '---',
+      'id: 20200101-0000-abcd',
+      'title: 老记忆',
+      'scope: global',
+      'tags: []',
+      'confidence: high',
+      'createdAt: 2020-01-01T00:00:00.000Z',
+      'updatedAt: 2020-01-01T00:00:00.000Z',
+      '---',
+      '',
+      '第一行正文',
+      '第二行正文',
+      '',
+    ].join('\n');
+    await writeFile(file, legacy);
+    const store = new MemoryStore({ vaultPath: vault });
+    const record = await store.get('20200101-0000-abcd', 'C:\\proj-a');
+    expect(record.kind).toBe('project');
+    expect(record.description).toBe('第一行正文');
+    expect(record.descriptionDerived).toBe(true);
+    expect(await store.list('global')).toHaveLength(1);
+    // get/list are read-only: the legacy file must not gain a description field.
+    expect(await readFile(file, 'utf8')).toBe(legacy);
+    expect(serialize(parse(legacy))).not.toContain('description:');
+  });
+
+  it('derives descriptions from the first non-empty body line, capped by code points', () => {
+    const front = (body: string) => `---\nid: x\ntitle: t\nscope: global\n---\n\n${body}`;
+    expect(parse(front('\n\n第二行\n第三行')).description).toBe('第二行');
+    expect(parse(front(`${'あ'.repeat(200)}`)).description).toBe('あ'.repeat(160));
+    expect([...(parse(front(`${'あ'.repeat(200)}`)).description ?? '')]).toHaveLength(160);
+  });
+
+  it('skips a leading quote note and uses the first meaningful body line', () => {
+    const front = (body: string) => `---\nid: x\ntitle: t\nscope: global\n---\n\n${body}`;
+    const body = '> 迁移注记（2026-12-08，来自 zcode）：历史缓存，DSH 不读取\n\n本工作区是概率统计课程。\n第二行';
+    expect(parse(front(body)).description).toBe('本工作区是概率统计课程。');
+  });
+
+  it('skips heading and rule lines when deriving the description', () => {
+    const front = (body: string) => `---\nid: x\ntitle: t\nscope: global\n---\n\n${body}`;
+    expect(parse(front('# 标题\n\n正文第一行')).description).toBe('正文第一行');
+    expect(parse(front('---\n\n正文第一行')).description).toBe('正文第一行');
+    // every line is noise: fall back to the first non-empty line (old behaviour)
+    expect(parse(front('> 只有引用\n> 第二行引用')).description).toBe('> 只有引用');
+  });
+
+  it('does not leave an unclosed inline-code span when truncating', () => {
+    const front = (body: string) => `---\nid: x\ntitle: t\nscope: global\n---\n\n${body}`;
+    // 160 code points land inside the inline-code span opened after 150 甲.
+    const body = `${'甲'.repeat(150)} \`${'乙'.repeat(30)}\` 尾巴`;
+    const description = parse(front(body)).description ?? '';
+    expect(description).toBe('甲'.repeat(150));
+    expect((description.match(/`/g) ?? []).length % 2).toBe(0);
+  });
+
+  it('normalizes an explicit description to one line and rejects over-long values', async () => {
+    const store = new MemoryStore({ vaultPath: vault });
+    const saved = await store.save({
+      title: '多行说明',
+      body: '正文',
+      description: '  第一行\n  第二行  ',
+      scope: 'global',
+    });
+    expect((await store.get(saved.id, 'C:\\proj-a')).description).toBe('第一行 第二行');
+    await expect(
+      store.save({ title: '太长', body: '正文', description: '字'.repeat(161), scope: 'global' }),
+    ).rejects.toThrow(/160/);
+  });
+});
+
+describe('MEMORY.md index', () => {
+  it('groups by kind in fixed order and is skipped by list/search', async () => {
+    const store = new MemoryStore({ vaultPath: vault });
+    const feedback = await store.save({ title: '纠正', body: '反馈正文', kind: 'feedback', scope: 'global' });
+    const user = await store.save({ title: '偏好', body: '用户正文', kind: 'user', scope: 'global' });
+    const project = await store.save({ title: '项目', body: '项目正文', kind: 'project', scope: 'global' });
+    const dir = join(vault, 'global');
+    const index = await readFile(join(dir, 'MEMORY.md'), 'utf8');
+    expect(index).toContain('# Global 记忆索引');
+    expect(index).toContain('自动生成，请勿手改');
+    expect(index).toContain('共 3 条');
+    expect(index.indexOf('## user')).toBeGreaterThan(-1);
+    expect(index.indexOf('## user')).toBeLessThan(index.indexOf('## feedback'));
+    expect(index.indexOf('## feedback')).toBeLessThan(index.indexOf('## project'));
+    expect(index).not.toContain('## reference');
+    expect(index).toContain(`- [偏好](${basename(user.path)}) — 用户正文 · \`${user.id}\` · ${user.updatedAt.slice(0, 10)}`);
+    expect(index).toContain(`- [纠正](${basename(feedback.path)})`);
+    expect(index).toContain(`- [项目](${basename(project.path)})`);
+    expect(await store.list('global')).toHaveLength(3);
+    expect(rank('记忆索引', await store.list('global'), 8)).toHaveLength(0);
+    // forget rewrites the index without the archived group
+    await store.forget(feedback.id, 'C:\\proj-a');
+    const after = await readFile(join(dir, 'MEMORY.md'), 'utf8');
+    expect(after).toContain('共 2 条');
+    expect(after).not.toContain('## feedback');
+  });
+
+  it('uses the project name in the title and respects autoIndex=false', async () => {
+    const store = new MemoryStore({ vaultPath: vault });
+    const saved = await store.save({ title: '项目笔记', body: 'x', scope: 'project', projectPath: 'C:\\work\\demo' });
+    const dir = dirname(saved.path);
+    expect(await readFile(join(dir, 'MEMORY.md'), 'utf8')).toContain('# demo 记忆索引');
+    await expect(readFile(join(dir, 'project.json'), 'utf8')).resolves.toContain('c:/work/demo');
+    await expect(readFile(join(dir, 'MEMORY.md'), 'utf8')).resolves.toContain('项目笔记');
+
+    const quiet = new MemoryStore({ vaultPath: vault, autoIndex: false });
+    await quiet.save({ title: '静默', body: 'x', scope: 'global' });
+    await expect(readFile(join(vault, 'global', 'MEMORY.md'), 'utf8')).rejects.toThrow();
   });
 });
 
@@ -197,5 +339,20 @@ describe('search', () => {
     await store.save({ title: '其他', body: '这里也提到 pnpm', scope: 'global' });
     const hits = rank('pnpm', await store.list('both'), 8);
     expect(hits[0]?.title).toBe('pnpm 约定');
+  });
+
+  it('weights an explicit description above a plain body match', async () => {
+    const store = new MemoryStore({ vaultPath: vault });
+    const bodyHit = await store.save({ title: '正文命中', body: 'pnpm', scope: 'global' });
+    const descriptionHit = await store.save({ title: '描述命中', body: '无关内容', description: 'pnpm', scope: 'global' });
+    const hits = rank('pnpm', await store.list('global'), 8);
+    expect(hits.map((hit) => hit.id)).toEqual([descriptionHit.id, bodyHit.id]);
+    expect(hits[0]?.score).toBe(2);
+    expect(hits[1]?.score).toBe(1);
+    // A derived description is body text and must not be double-counted.
+    const legacyHit = await store.save({ title: '其他', body: 'pnpm', scope: 'global' });
+    const legacy = (await store.list('global')).find((record) => record.id === legacyHit.id);
+    expect(legacy?.descriptionDerived).toBe(true);
+    expect(rank('pnpm', [legacy!], 8)[0]?.score).toBe(1);
   });
 });

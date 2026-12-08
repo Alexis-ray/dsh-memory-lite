@@ -10,6 +10,7 @@ describe('renderPolicy', () => {
     const text = renderPolicy({ autoSavePolicy: 'hint' });
     for (const needle of [
       'memory_save',
+      'memory_update',
       'proactively',
       'Never save credentials',
       'memory_forget',

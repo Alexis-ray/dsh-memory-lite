@@ -31,10 +31,12 @@ export const Config = z.object({
   vaultPath: z.string().default(MemoryStore.defaultVaultPath()),
   injectStanding: z.boolean().default(true),
   standingMaxItems: z.number().step(1).min(1).default(8),
-  standingBudgetChars: z.number().step(1).min(200).default(1200),
+  standingBudgetChars: z.number().step(1).min(200).default(1600),
   allowGlobalScope: z.boolean().default(true),
   redactSecrets: z.boolean().default(true),
   maxFileBytes: z.number().step(1).min(1024).default(65_536),
+  autoIndex: z.boolean().default(true),
+  descriptionMaxChars: z.number().step(1).min(20).default(160),
   autoSavePolicy: z.union([z.const('off'), z.const('hint')]).default('off'),
 });
 
@@ -46,6 +48,8 @@ export interface MemoryLiteConfig {
   allowGlobalScope: boolean;
   redactSecrets: boolean;
   maxFileBytes: number;
+  autoIndex: boolean;
+  descriptionMaxChars: number;
   autoSavePolicy: 'off' | 'hint';
 }
 
@@ -54,6 +58,8 @@ export function apply(ctx: Context, config: MemoryLiteConfig): void {
     vaultPath: config.vaultPath,
     redactSecrets: config.redactSecrets,
     maxFileBytes: config.maxFileBytes,
+    autoIndex: config.autoIndex,
+    descriptionMaxChars: config.descriptionMaxChars,
   });
 
   const resolveCwd = async (exec: { agent?: unknown; signal?: AbortSignal }): Promise<string | undefined> => {
