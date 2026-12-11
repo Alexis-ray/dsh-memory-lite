@@ -18,8 +18,8 @@
 
 ## 环境要求
 
-- DSH Desktop 2.0.18，`@deepseek-ai/dsh-*` 0.2.1-rc.2（`engines.dsh` 锁定 `>=0.2.1-rc.2 <0.2.2`）
-- `@deepseek-ai/cordis` 4.0.5
+- DSH NEXT 2.0.24-next（`@deepseek-ai/dsh-*` 0.2.2-rc.5）或 DSH Desktop 2.0.18（`0.2.1-rc.2`），`engines.dsh` 为 `>=0.2.1-rc.2 <0.3.0-0 || >=0.2.2-0 <0.3.0-0`
+- `@deepseek-ai/cordis` ^4.0.5（已在 4.0.5 与 4.1.0 验证）
 - Node.js >= 20
 - pnpm（从源码构建时需要）
 
@@ -139,7 +139,7 @@ updatedAt: 2026-10-20T09:30:00.000Z
 - 词法检索：无语义匹配，同义词召回弱。
 - 改项目目录名后，旧记忆留在旧键下（文件还在，`project.json` 记录旧路径）。
 - 不做跨机同步；vault 是本地目录，需要同步请自行处理。
-- `engines.dsh` 锁窄区间；DSH 升级超出 `>=0.2.1-rc.2 <0.2.2` 后 bundle 会被跳过，先改区间再升级（见 [INSTALL.md](INSTALL.md)）。
+- `engines.dsh` 锁定在已验证的 `0.2.1` / `0.2.2` 区间（`>=0.2.1-rc.2 <0.3.0-0 || >=0.2.2-0 <0.3.0-0`）；DSH 升级到 `0.2.3-alpha.*` 或 `0.3.0` 后 bundle 会被跳过，先适配并更新区间再升级（见 [INSTALL.md](INSTALL.md)）。
 
 ## 开发
 

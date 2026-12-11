@@ -6,9 +6,9 @@
 
 | 项 | 要求 |
 |---|---|
-| 客户端 | DSH Desktop app 2.0.18 |
-| DSH 核心包 | `@deepseek-ai/dsh-*` 0.2.1-rc.2（`engines.dsh` 锁定 `>=0.2.1-rc.2 <0.2.2`） |
-| cordis | `@deepseek-ai/cordis` 4.0.5 |
+| 客户端 | DSH NEXT 2.0.24-next（兼容旧版 DSH Desktop 2.0.18） |
+| DSH 核心包 | `@deepseek-ai/dsh-*` 0.2.2-rc.5 / 0.2.1-rc.2（`engines.dsh` 为 `>=0.2.1-rc.2 <0.3.0-0 || >=0.2.2-0 <0.3.0-0`） |
+| cordis | `@deepseek-ai/cordis` ^4.0.5（4.0.5 / 4.1.0） |
 | 系统 | Windows，Node ≥ 20，pnpm 可用 |
 | 仓库位置 | 任意本地目录，下文记作 `<插件目录>` |
 
@@ -138,6 +138,6 @@ dsh plugin --profile <profile> install
 
 - 安装/卸载会触发热重载，可能让当前会话的 `pwsh`、`read` 等工具变成 unknown。若新会话看不到工具或当前会话工具异常，重启客户端即可恢复。
 - `vaultPath` 不要指向存放其它语料的旧目录，vault 必须是本插件独占的空目录或新目录。
-- **DSH 升级超出 `engines.dsh` 区间（`>=0.2.1-rc.2 <0.2.2`）后，bundle 会被跳过并打印 `skipping profile bundle`。** 需要同步修改 `package.json` 里的 `engines.dsh` 与 `peerDependencies` 四个 `@deepseek-ai/dsh-*` 的版本，重新 `pnpm install && pnpm build`，再执行一次第 3 步的 plugin add。
+- **DSH 升级超出 `engines.dsh` 区间（`>=0.2.1-rc.2 <0.3.0-0 || >=0.2.2-0 <0.3.0-0`）后，bundle 会被跳过并打印 `skipping profile bundle`。** 需要先确认新版本内核 API 兼容性，同步修改 `package.json` 里的 `engines.dsh` 与 `peerDependencies` 四个 `@deepseek-ai/dsh-*` 的区间，重新 `pnpm install && pnpm build`，再执行一次第 3 步的 plugin add。
 - 卸载后 vault 仍是普通 Markdown 目录，插件不留下任何注册残留。
 - pnpm 安装时打印的 `Issues with peer dependencies found` 警告可忽略：这些 peer（`@deepseek-ai/*`）由 DSH 安装目录在运行时解析。
