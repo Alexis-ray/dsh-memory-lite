@@ -355,4 +355,76 @@ describe('search', () => {
     expect(legacy?.descriptionDerived).toBe(true);
     expect(rank('pnpm', [legacy!], 8)[0]?.score).toBe(1);
   });
+
+  it('splits camelCase and snake_case identifiers into sub-tokens while keeping the full token', () => {
+    expect(tokenize('mcpBridge forward_system_prompt')).toEqual([
+      'mcpbridge',
+      'mcp',
+      'bridge',
+      'forward_system_prompt',
+      'forward',
+      'system',
+      'prompt',
+    ]);
+  });
+
+  it('matches Latin prefixes and ranks exact hits above prefix hits', async () => {
+    const store = new MemoryStore({ vaultPath: vault });
+    const prefixRec = await store.save({ title: '其他', body: 'workspace migration completed', scope: 'global' });
+    const exactRec = await store.save({ title: '其他2', body: 'migrat exact token', scope: 'global' });
+    const hits = rank('migrat', await store.list('global'), 8);
+    expect(hits.map((h) => h.id)).toEqual([exactRec.id, prefixRec.id]);
+    expect(hits[1]?.score).toBe(0.5);
+  });
+
+  it('rewards multi-term query coverage over repeating a single term', async () => {
+    const store = new MemoryStore({ vaultPath: vault });
+    const spam = await store.save({ title: '笔记', body: 'bridge bridge bridge bridge', scope: 'global' });
+    const both = await store.save({ title: '笔记', body: 'bridge prompt', scope: 'global' });
+    const hits = rank('bridge prompt', await store.list('global'), 8);
+    expect(hits.map((h) => h.id)).toEqual([both.id, spam.id]);
+  });
+
+  it('centers snippet around a late match in a long body', async () => {
+    const store = new MemoryStore({ vaultPath: vault });
+    const prefix = '填充前导内容 '.repeat(60);
+    const body = `${prefix}这里记录了关键参数 forwardSystemPrompt 必须开启才能注入指令。${'尾部说明 '.repeat(20)}`;
+    await store.save({ title: '长文', body, scope: 'global' });
+    const hits = rank('forwardSystemPrompt', await store.list('global'), 8);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.snippet).toContain('forwardSystemPrompt');
+    expect(hits[0]?.snippet.startsWith('…')).toBe(true);
+  });
+});
+
+describe('project listing and migration', () => {
+  it('lists project vaults and migrates memories from a renamed directory', async () => {
+    const store = new MemoryStore({ vaultPath: vault });
+    const saved = await store.save({
+      title: '旧目录记忆',
+      body: '迁移后仍应可见',
+      scope: 'project',
+      projectPath: 'C:\\old-name',
+    });
+    const beforeProjects = await store.listProjects();
+    expect(beforeProjects).toHaveLength(1);
+    expect(beforeProjects[0]?.count).toBe(1);
+    expect(beforeProjects[0]?.path).toBe('c:/old-name');
+
+    const res = await store.migrateProject('C:\\old-name', 'C:\\new-name');
+    expect(res.migrated).toBe(1);
+    expect(res.skipped).toBe(0);
+    expect(await store.list('project', 'C:\\old-name')).toHaveLength(0);
+    const after = await store.list('project', 'C:\\new-name');
+    expect(after).toHaveLength(1);
+    expect(after[0]?.id).toBe(saved.id);
+    expect(after[0]?.projectPath).toBe('c:/new-name');
+
+    // Re-running with keepSource skips already migrated records
+    await store.save({ title: '新加', body: 'extra', scope: 'project', projectPath: 'C:\\old-name' });
+    const res2 = await store.migrateProject('C:\\old-name', 'C:\\new-name', { keepSource: true });
+    expect(res2.migrated).toBe(1);
+    expect(await store.list('project', 'C:\\old-name')).toHaveLength(1);
+    expect(await store.list('project', 'C:\\new-name')).toHaveLength(2);
+  });
 });

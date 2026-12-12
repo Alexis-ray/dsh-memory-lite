@@ -9,9 +9,13 @@ export interface Hit {
     snippet: string;
 }
 /**
- * Tokenize for lexical recall: latin/digit runs stay whole, CJK runs break into
- * overlapping bigrams (single-character runs stay whole). No stemming, no synonyms.
+ * Tokenize for lexical recall: latin/digit runs stay whole (plus camelCase and
+ * snake_case sub-tokens), CJK runs break into overlapping bigrams (single-char
+ * runs stay whole). No network, no embeddings.
  */
 export declare function tokenize(text: string): string[];
-/** Rank by title x3, tags x2, description x2, body x1 and prefer recently touched records on ties. */
+/**
+ * Rank by title x3, tags x2, description x2, body x1, plus a multi-term query
+ * coverage bonus when >= 2 distinct query tokens match. Ties prefer recency.
+ */
 export declare function rank(query: string, records: MemoryRecord[], limit: number): Hit[];

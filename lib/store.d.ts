@@ -120,6 +120,26 @@ export declare class MemoryStore {
     list(scope: AnyScope, cwd?: string): Promise<MemoryRecord[]>;
     /** Archive (soft delete) one memory; same per-directory visibility rule as `get`. */
     forget(id: string, cwd?: string): Promise<string>;
+    /** List all project vaults recorded on disk (helpful to spot renamed/orphaned directories). */
+    listProjects(): Promise<Array<{
+        key: string;
+        path?: string;
+        name?: string;
+        count: number;
+    }>>;
+    /**
+     * Migrate all project-scoped memories from an old working directory to a new one
+     * (e.g. after renaming or moving a workspace folder). Rewrites `projectPath`,
+     * refreshes `project.json` and `MEMORY.md`, and skips ids already in the target.
+     */
+    migrateProject(fromCwd: string, toCwd: string, options?: {
+        keepSource?: boolean;
+    }): Promise<{
+        fromKey: string;
+        toKey: string;
+        migrated: number;
+        skipped: number;
+    }>;
     /**
      * Rebuild `MEMORY.md` for one directory from the files on disk. Derived data:
      * a failure here must never fail the primary memory write.

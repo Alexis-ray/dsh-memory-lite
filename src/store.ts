@@ -217,10 +217,11 @@ export class MemoryStore {
   private withLock<T>(key: string, run: () => Promise<T>): Promise<T> {
     const previous = this.locks.get(key) ?? Promise.resolve();
     const next = previous.then(run, run);
-    this.locks.set(
-      key,
-      next.catch(() => undefined),
-    );
+    const settled = next.catch(() => undefined);
+    this.locks.set(key, settled);
+    void settled.finally(() => {
+      if (this.locks.get(key) === settled) this.locks.delete(key);
+    });
     return next;
   }
 
@@ -381,6 +382,104 @@ export class MemoryStore {
     await fs.rm(path, { force: true });
     await this.refreshIndex(dirname(path));
     return target;
+  }
+
+  /** List all project vaults recorded on disk (helpful to spot renamed/orphaned directories). */
+  async listProjects(): Promise<Array<{ key: string; path?: string; name?: string; count: number }>> {
+    const projectsRoot = join(this.vaultPath, 'projects');
+    let entries: string[];
+    try {
+      entries = await fs.readdir(projectsRoot);
+    } catch {
+      return [];
+    }
+    const out: Array<{ key: string; path?: string; name?: string; count: number }> = [];
+    for (const key of entries) {
+      const dir = join(projectsRoot, key);
+      let stat;
+      try {
+        stat = await fs.stat(dir);
+      } catch {
+        continue;
+      }
+      if (!stat.isDirectory()) continue;
+      let path: string | undefined;
+      let name: string | undefined;
+      try {
+        const meta = JSON.parse(await fs.readFile(join(dir, 'project.json'), 'utf8')) as { path?: unknown; name?: unknown };
+        if (typeof meta.path === 'string') path = meta.path;
+        if (typeof meta.name === 'string') name = meta.name;
+      } catch {
+        /* project.json is optional for legacy directories */
+      }
+      const records = await readDirEntries(dir, this.descriptionMaxChars);
+      out.push({
+        key,
+        ...(path === undefined ? {} : { path }),
+        ...(name === undefined ? {} : { name }),
+        count: records.length,
+      });
+    }
+    return out.sort((a, b) => a.key.localeCompare(b.key));
+  }
+
+  /**
+   * Migrate all project-scoped memories from an old working directory to a new one
+   * (e.g. after renaming or moving a workspace folder). Rewrites `projectPath`,
+   * refreshes `project.json` and `MEMORY.md`, and skips ids already in the target.
+   */
+  async migrateProject(
+    fromCwd: string,
+    toCwd: string,
+    options: { keepSource?: boolean } = {},
+  ): Promise<{ fromKey: string; toKey: string; migrated: number; skipped: number }> {
+    const normalizedFrom = normalizePath(fromCwd);
+    const normalizedTo = normalizePath(toCwd);
+    const fromKey = projectKey(normalizedFrom);
+    const toKey = projectKey(normalizedTo);
+    if (fromKey === toKey) {
+      return { fromKey, toKey, migrated: 0, skipped: 0 };
+    }
+    const fromDir = this.dirFor('project', normalizedFrom);
+    const toDir = this.dirFor('project', normalizedTo);
+    const sourceEntries = await readDirEntries(fromDir, this.descriptionMaxChars);
+    if (sourceEntries.length === 0) {
+      return { fromKey, toKey, migrated: 0, skipped: 0 };
+    }
+    await this.ensureDir(toDir);
+    const targetExisting = new Set((await readDirEntries(toDir, this.descriptionMaxChars)).map((e) => e.record.id));
+    const meta = join(toDir, 'project.json');
+    const payload = JSON.stringify(
+      { path: normalizedTo, name: normalizedTo.split('/').filter(Boolean).pop() ?? '' },
+      null,
+      2,
+    );
+    await this.writeAtomic(meta, `${payload}\n`);
+
+    let migrated = 0;
+    let skipped = 0;
+    for (const { record, file } of sourceEntries) {
+      if (targetExisting.has(record.id)) {
+        skipped += 1;
+        continue;
+      }
+      const nextRecord: MemoryRecord = {
+        ...record,
+        projectPath: normalizedTo,
+      };
+      const targetFile = join(toDir, `${slugify(nextRecord.title)}-${nextRecord.id}.md`);
+      await this.withLock(targetFile, () => this.writeAtomic(targetFile, serialize(nextRecord)));
+      if (!options.keepSource) {
+        await fs.rm(file, { force: true });
+      }
+      migrated += 1;
+    }
+
+    await this.refreshIndex(toDir);
+    if (!options.keepSource) {
+      await this.refreshIndex(fromDir);
+    }
+    return { fromKey, toKey, migrated, skipped };
   }
 
   /**

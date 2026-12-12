@@ -134,8 +134,8 @@ Writes go through a temp file plus fsync plus rename, so a crash mid-write loses
 
 ## Limitations
 
-- Lexical search: no semantic matching, weak on synonyms.
-- Renaming a project directory orphans its memories under the old key (they remain on disk; `project.json` records the old path).
+- Lexical search: no semantic matching, weak on synonyms (supports camelCase/snake_case sub-tokenization, Latin prefix matching, multi-term coverage boost, and hit-centered snippets).
+- Renaming a project directory changes its key; use `node bin/migrate-project.mjs --list` and `node bin/migrate-project.mjs --from <old> --to <new>` (or `store.migrateProject()`) to migrate memories cleanly.
 - No cross-machine sync; the vault is a local directory, sync it yourself if needed.
 - `engines.dsh` is pinned to the verified `0.2.1` / `0.2.2` range (`>=0.2.1-rc.2 <0.3.0-0 || >=0.2.2-0 <0.3.0-0`); upgrading to `0.2.3-alpha.*` or `0.3.0` skips the bundle until the range is updated (see [INSTALL.md](INSTALL.md)).
 
