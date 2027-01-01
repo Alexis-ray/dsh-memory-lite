@@ -16,7 +16,7 @@ Long-term memory for [DeepSeek Harness](https://github.com/deepseek-ai) (DSH), s
 
 ## Requirements
 
-- DSH NEXT 2.0.24-next (`@deepseek-ai/dsh-*` 0.2.2-rc.5) or DSH Desktop 2.0.18 (`0.2.1-rc.2`) — `engines.dsh` is `>=0.2.1-rc.2 <0.3.0-0 || >=0.2.2-0 <0.3.0-0`
+- DSH NEXT 2.0.32-next (`@deepseek-ai/dsh-*` 0.4.0-rc.2) or DSH Desktop 2.0.18 (`0.2.1-rc.2`) — `engines.dsh` is `>=0.2.1-rc.2`
 - `@deepseek-ai/cordis` ^4.0.5 (verified on 4.0.5 and 4.1.0)
 - Node.js >= 20
 - pnpm (for building from source)
@@ -137,7 +137,7 @@ Writes go through a temp file plus fsync plus rename, so a crash mid-write loses
 - Lexical search: no semantic matching, weak on synonyms (supports camelCase/snake_case sub-tokenization, Latin prefix matching, multi-term coverage boost, and hit-centered snippets).
 - Renaming a project directory changes its key; use `node bin/migrate-project.mjs --list` and `node bin/migrate-project.mjs --from <old> --to <new>` (or `store.migrateProject()`) to migrate memories cleanly.
 - No cross-machine sync; the vault is a local directory, sync it yourself if needed.
-- `engines.dsh` is pinned to the verified `0.2.1` / `0.2.2` range (`>=0.2.1-rc.2 <0.3.0-0 || >=0.2.2-0 <0.3.0-0`); upgrading to `0.2.3-alpha.*` or `0.3.0` skips the bundle until the range is updated (see [INSTALL.md](INSTALL.md)).
+- `engines.dsh` requires `>=0.2.1-rc.2` (verified on DSH NEXT 2.0.32-next / `@deepseek-ai/dsh-*` 0.4.0-rc.2); older releases such as `0.2.1-rc.2` and `0.2.2-rc.5` remain supported. DSH versions below `0.2.1-rc.2` skip the bundle (see [INSTALL.md](INSTALL.md)).
 
 ## Development
 
